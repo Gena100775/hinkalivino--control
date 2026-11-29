@@ -1,4 +1,4 @@
-import os, time, secrets, hashlib, json, re
+import os, time, secrets, hashlib, json, re, logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import BoundedSemaphore
@@ -53,6 +53,12 @@ def initialize():
 @asynccontextmanager
 async def lifespan(app):
  initialize()
+ settings=recovery_settings()
+ missing=[key for key, value in settings.items() if not value]
+ if missing:
+  logging.getLogger('uvicorn.error').warning('Owner recovery configuration missing: %s', ', '.join(missing))
+ else:
+  logging.getLogger('uvicorn.error').info('Owner recovery configuration available')
  yield
 app=FastAPI(title='H&V Control',version=VERSION,docs_url=None,redoc_url=None,openapi_url=None, lifespan=lifespan)
 def configured_hosts():
@@ -209,11 +215,20 @@ OWNER_ACCOUNT="username='owner' AND role='owner' AND active=TRUE"
 INVALID_RECOVERY_CODE='Код недействителен или срок его действия истёк.'
 
 
+def recovery_settings():
+ return {
+  'RESEND_API_KEY':os.getenv('RESEND_API_KEY', '').strip(),
+  'HV_OWNER_RECOVERY_EMAIL':os.getenv('HV_OWNER_RECOVERY_EMAIL', '').strip(),
+  'HV_RECOVERY_FROM':os.getenv('HV_RECOVERY_FROM', 'onboarding@resend.dev').strip(),
+ }
+
+
 @app.post('/api/password-recovery/request', status_code=202)
 def request_password_recovery(body:RecoveryRequest, background:BackgroundTasks):
- api_key=os.getenv('RESEND_API_KEY', '').strip()
- recipient=os.getenv('HV_OWNER_RECOVERY_EMAIL', '').strip()
- sender=os.getenv('HV_RECOVERY_FROM', 'onboarding@resend.dev').strip()
+ settings=recovery_settings()
+ api_key=settings['RESEND_API_KEY']
+ recipient=settings['HV_OWNER_RECOVERY_EMAIL']
+ sender=settings['HV_RECOVERY_FROM']
  if not api_key or not recipient or not sender:
   raise HTTPException(503, 'Восстановление пароля временно недоступно.')
  with engine.begin() as c:
