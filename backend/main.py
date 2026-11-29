@@ -215,9 +215,25 @@ OWNER_ACCOUNT="username='owner' AND role='owner' AND active=TRUE"
 INVALID_RECOVERY_CODE='Код недействителен или срок его действия истёк.'
 
 
+RESEND_SECRET_FILE=Path('/etc/secrets/hv_resend_api_key')
+
+
+def resend_api_key():
+ api_key=os.getenv('RESEND_API_KEY', '').strip()
+ if api_key:
+  return api_key
+ try:
+  return RESEND_SECRET_FILE.read_text(encoding='utf-8').strip()
+ except FileNotFoundError:
+  return ''
+ except (OSError, UnicodeError):
+  logging.getLogger('uvicorn.error').warning('Owner recovery secret file unreadable')
+  return ''
+
+
 def recovery_settings():
  return {
-  'RESEND_API_KEY':os.getenv('RESEND_API_KEY', '').strip(),
+  'RESEND_API_KEY':resend_api_key(),
   'HV_OWNER_RECOVERY_EMAIL':os.getenv('HV_OWNER_RECOVERY_EMAIL', '').strip(),
   'HV_RECOVERY_FROM':os.getenv('HV_RECOVERY_FROM', 'onboarding@resend.dev').strip(),
  }
