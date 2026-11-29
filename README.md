@@ -63,3 +63,16 @@ and startup can run without database schema privileges. `HV_SCHEMA_MANAGED=true`
 schema version 1 and skips DDL. Apply migrations/001_initial.sql as the database owner first;
 use a database-scoped read/write role for runtime. Keep secrets out of Git and chat.
 The exact release commit must pass CI before enabling synthetic-data staging. See SECURITY.md.
+
+## Owner password recovery (0.5.2)
+
+Set `HV_OWNER_RECOVERY_EMAIL` to the owner's recovery address and supply a Resend
+sending key via `RESEND_API_KEY`. The app sends a 15-minute code to that address
+when someone requests recovery from the sign-in screen. `HV_RECOVERY_FROM`
+defaults to `onboarding@resend.dev`, which can send to the email associated with
+the Resend account. Use an address on a verified domain for any other recipient.
+
+Startup applies migration 002 after 001 in automatic schema mode. For
+`HV_SCHEMA_MANAGED=true`, apply `migrations/002_owner_recovery.sql` to staging
+as the database owner before deployment and grant the runtime role SELECT,
+INSERT and UPDATE on `owner_recovery`. Startup expects schema version 2.

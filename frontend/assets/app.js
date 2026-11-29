@@ -7,6 +7,70 @@ async function api(path,method='GET',body){const res=await fetch('/api'+path,{me
 function flash(message,isError=false){$('flash').innerHTML='<div class="'+(isError?'error':'ok')+'">'+esc(message)+'</div>'}
 function logout(request=true){if(request&&token)api('/logout','POST').catch(()=>{});token='';user=null;$('view').replaceChildren();$('app').classList.add('hide');$('identity').classList.add('hide');$('login').classList.remove('hide');$('password').value=''}
 $('logout').onclick=()=>logout();$('loginForm').onsubmit=async e=>{e.preventDefault();$('loginError').textContent='';try{const x=await api('/login','POST',{username:$('username').value,password:$('password').value});token=x.token;user=await api('/me');$('login').classList.add('hide');$('app').classList.remove('hide');$('identity').classList.remove('hide');$('who').textContent=user.username; $('role').textContent=labels[user.role]||user.role;await initialize()}catch(err){$('loginError').innerHTML='<div class="error">'+esc(err.message)+'</div>'}};
+
+function showLoginAfterRecovery() {
+  $('recoveryForm').reset();
+  $('recovery').classList.add('hide');
+  $('login').classList.remove('hide');
+  $('username').focus();
+}
+
+$('openRecovery').onclick = () => {
+  $('loginNotice').textContent = '';
+  $('loginError').textContent = '';
+  $('recoveryStatus').textContent = '';
+  $('password').value = '';
+  $('login').classList.add('hide');
+  $('recovery').classList.remove('hide');
+  $('sendRecoveryCode').focus();
+};
+$('backToLogin').onclick = showLoginAfterRecovery;
+
+$('sendRecoveryCode').onclick = async () => {
+  const button = $('sendRecoveryCode');
+  button.disabled = true;
+  try {
+    await api('/password-recovery/request', 'POST', {account: 'owner'});
+    $('recoveryStatus').textContent = 'Запрос принят. Проверьте почту и папку «Спам». Если код уже запрашивали, используйте ранее полученный код. Повторная отправка доступна через 15 минут.';
+    $('recoveryCode').focus();
+  } catch (err) {
+    $('recoveryStatus').textContent = err.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
+$('recoveryForm').onsubmit = async event => {
+  event.preventDefault();
+  const code = $('recoveryCode').value.trim();
+  const password = $('recoveryPassword').value;
+  const status = $('recoveryStatus');
+  if (!/^[A-Za-z0-9_-]{43}$/.test(code)) {
+    status.textContent = 'Скопируйте код из письма целиком.';
+    return;
+  }
+  if (password !== $('repeatRecoveryPassword').value) {
+    status.textContent = 'Пароли не совпадают.';
+    return;
+  }
+
+  const button = $('resetPassword');
+  button.disabled = true;
+  $('backToLogin').disabled = true;
+  try {
+    await api('/password-recovery/confirm', 'POST', {code, new_password: password});
+    $('username').value = 'owner';
+    showLoginAfterRecovery();
+    $('loginNotice').textContent = 'Пароль изменён. Войдите с новым паролем.';
+    $('password').focus();
+  } catch (err) {
+    status.textContent = err.message;
+  } finally {
+    button.disabled = false;
+    $('backToLogin').disabled = false;
+  }
+};
+
 const chosenSite=()=> $('site').value;
 async function initialize(){sites=await api('/sites');products=await api('/products');$('site').innerHTML=sites.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');$('tabs').querySelector('[data-tab="audit"]').classList.toggle('hide',!['owner','manager','accountant'].includes(user.role));$('tabs').querySelector('[data-tab="users"]').classList.toggle('hide',user.role!=='owner');$('tabs').querySelector('[data-tab="orders"]').classList.toggle('hide',user.role==='accountant'||user.role==='bar');$('tabs').querySelector('[data-tab="stock"]').classList.toggle('hide',false);currentTab='overview';activate('overview')}
 $('site').onchange=()=>render();$('tabs').onclick=e=>{const b=e.target.closest('button[data-tab]');if(b&&!b.classList.contains('hide'))activate(b.dataset.tab)};
